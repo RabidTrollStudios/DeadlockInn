@@ -4,8 +4,13 @@
 import { SCENARIOS } from '../sim/scenarios';
 import type { World } from '../sim/types';
 import { createWorld, hashWorld, runTo, step, summary } from '../sim/world';
-import { BANNER, boardPanel, clockText, guestPanel, incidentsPanel, reviewsPanel, robotPanel, scenarioPanel, type Tab } from './panels';
+import { drawPortrait } from './guestArt';
+import { doingText, guestPanel, guestsPanel, reviewsPanel, roomPanel, setReviewFilter } from './guestPanels';
+import { BANNER, boardPanel, clockText, incidentsPanel, robotPanel, scenarioPanel, type Tab } from './panels';
 import { CANVAS_H, CANVAS_W, draw, floorLine, pick, snapshot, type Before, type Scene } from './render';
+
+/** URL prefixes for what can be selected: r3 is robot 3, g12 guest 12, m7 room index 7. */
+const PREFIX = { robot: 'r', guest: 'g', room: 'm' } as const;
 
 const $ = <T extends HTMLElement>(id: string) => document.querySelector(`[data-testid="${id}"]`) as T;
 const canvas = $<HTMLCanvasElement>('hotel');
@@ -32,7 +37,8 @@ let panelTick = -1;
 function parseSelect(v: string | null): Scene['selected'] {
   if (!v) return null;
   const id = Number(v.slice(1));
-  return v[0] === 'r' ? { kind: 'robot', id } : v[0] === 'g' ? { kind: 'guest', id } : null;
+  const kind = (Object.keys(PREFIX) as (keyof typeof PREFIX)[]).find((k) => PREFIX[k] === v[0]);
+  return kind ? { kind, id } : null;
 }
 
 function load(id: string, seed: number | undefined, tick = 0) {
@@ -53,7 +59,7 @@ function load(id: string, seed: number | undefined, tick = 0) {
 function updateUrl() {
   const q = new URLSearchParams({ scenario: scenarioId, seed: String(world.seed) });
   if (world.tick > 0) q.set('tick', String(world.tick));
-  if (selected) q.set('select', `${selected.kind[0]}${selected.id}`);
+  if (selected) q.set('select', `${PREFIX[selected.kind]}${selected.id}`);
   history.replaceState(null, '', `?${q}`);
 }
 
@@ -84,7 +90,9 @@ function tickOnce() {
 
 function shiftReport(): string {
   const s = summary(world);
-  return `${s.jobsDone} jobs done, ${s.deadlocks} standoffs, ${s.livelocks} polite dances, ${s.starvations} starvations, ${s.doubles} double deliveries. Guests gave ${s.stars || '-'} stars.`;
+  const best = world.reviews.slice().sort((a, b) => b.stars - a.stars || a.tick - b.tick)[0];
+  const quote = best ? ` Best review: "${best.title}" from ${best.guest}.` : '';
+  return `${s.jobsDone} jobs done, ${s.deadlocks} standoffs, ${s.livelocks} polite dances, ${s.starvations} starvations, ${s.doubles} double deliveries. ${s.reviews} reviews, ${s.stars || '-'} stars on average.${quote}`;
 }
 
 function showBanner(title: string, text: string) {
@@ -105,18 +113,21 @@ function renderPanel() {
   if (tab === 'inspect') {
     if (selected?.kind === 'robot') html = robotPanel(world, world.robots[selected.id]);
     else if (selected?.kind === 'guest') html = guestPanel(world, world.guests[selected.id]);
+    else if (selected?.kind === 'room') html = roomPanel(world, selected.id);
     else html = scenarioPanel(world);
-  } else if (tab === 'incidents') html = incidentsPanel(world);
+  } else if (tab === 'guests') html = guestsPanel(world);
+  else if (tab === 'incidents') html = incidentsPanel(world);
   else if (tab === 'board') html = boardPanel(world);
   else html = reviewsPanel(world);
   panel.innerHTML = html;
+  for (const c of panel.querySelectorAll<HTMLCanvasElement>('canvas[data-portrait]')) drawPortrait(c, c.dataset.portrait!);
   for (const b of document.querySelectorAll<HTMLButtonElement>('.tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
 }
 
 function renderStatus() {
   $('clock').textContent = `${clockText(world.tick)}  (tick ${world.tick} of ${world.scenario.ticks})`;
   const s = summary(world);
-  $('stats').textContent = `${s.jobsDone} jobs done · ${world.guests.filter((g) => g.state !== 'gone').length} guests`;
+  $('stats').textContent = `${s.jobsDone} jobs done · ${s.guests} guests · mood ${s.mood}${s.reviews ? ` · ${s.stars}★` : ''}`;
   $('incident-count').textContent = world.incidents.length ? `(${world.incidents.length})` : '';
   $('hash').textContent = `#${hashWorld(world)}`;
   for (const n of [1, 4, 16]) $(`speed-${n}`).classList.toggle('on', speed === n);
@@ -190,6 +201,33 @@ canvas.addEventListener('click', (e) => {
   renderPanel();
   updateUrl();
 });
+$('panel').addEventListener('change', (e) => {
+  const el = e.target as HTMLSelectElement;
+  if (el.dataset.reviewFilter === undefined) return;
+  setReviewFilter(el.value);
+  renderPanel();
+});
+
+// Hovering over someone names them and says what they're up to.
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const k = canvas.width / rect.width;
+  const hit = pick({ world, before: null, t: 1, selected, now: 0 }, (e.clientX - rect.left) * k, (e.clientY - rect.top) * k);
+  canvas.title = hit ? hoverText(hit) : '';
+});
+
+function hoverText(hit: NonNullable<Scene['selected']>): string {
+  if (hit.kind === 'robot') {
+    const r = world.robots[hit.id];
+    return `${r.name} the ${r.role}${r.waitingOn ? ', waiting' : ''}`;
+  }
+  if (hit.kind === 'guest') {
+    const g = world.guests[hit.id];
+    return `${g.name}: ${doingText(g)}`;
+  }
+  return `Room ${world.rooms[hit.id].number}`;
+}
+
 $('panel').addEventListener('click', (e) => {
   const el = e.target as HTMLElement;
   if (el.dataset.jump !== undefined) {
@@ -200,6 +238,18 @@ $('panel').addEventListener('click', (e) => {
     tab = 'inspect';
     scrollToFloor(world.robots[inc.robots[0]].floor);
     renderPanel();
+  } else if (el.dataset.room !== undefined) {
+    selected = { kind: 'room', id: Number(el.dataset.room) };
+    tab = 'inspect';
+    scrollToFloor(world.rooms[selected.id].floor);
+    renderPanel();
+    updateUrl();
+  } else if (el.dataset.guest !== undefined) {
+    selected = { kind: 'guest', id: Number(el.dataset.guest) };
+    tab = 'inspect';
+    scrollToFloor(world.guests[selected.id].floor);
+    renderPanel();
+    updateUrl();
   } else if (el.dataset.select !== undefined) {
     selected = { kind: 'robot', id: Number(el.dataset.select) };
     scrollToFloor(world.robots[selected.id].floor);

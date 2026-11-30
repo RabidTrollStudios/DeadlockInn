@@ -347,3 +347,219 @@ table.board th {
 .stars {
   color: #e0a800;
 }
+
+.bar {
+  display: inline-block;
+  width: 100%;
+  height: 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: #fff;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+}
+
+.bar.good span {
+  background: #7fd47c;
+}
+
+.bar.meh span {
+  background: #f2c14e;
+}
+
+.bar.low span {
+  background: #e05a5a;
+}
+
+.mood {
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.mood.delighted {
+  background: #7fd47c;
+}
+
+.mood.happy {
+  background: #c7f0c2;
+}
+
+.mood.okay {
+  background: #fff1a8;
+}
+
+.mood.grumpy {
+  background: #ffcf8a;
+}
+
+.mood.furious {
+  background: #ff9b9b;
+}
+
+.diary {
+  list-style: none;
+  padding: 0;
+  font-size: 13px;
+}
+
+.diary li {
+  padding: 3px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.tag {
+  display: inline-block;
+  font-size: 11px;
+  padding: 0 6px;
+  margin-top: 3px;
+  border-radius: 6px;
+  background: #efe4f7;
+}
+
+li.pending {
+  color: var(--bad);
+}
+
+.chart {
+  display: block;
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  margin: 6px 0 10px;
+}
+
+.reviews .title {
+  font-size: 15px;
+  color: var(--plum);
+}
+
+.legend {
+  font-size: 12px;
+  margin: 2px 0 8px;
+}
+
+.guide summary {
+  cursor: pointer;
+  font-weight: bold;
+  margin-top: 12px;
+}
+
+.species {
+  list-style: none;
+  padding: 0;
+}
+
+.species li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.species canvas {
+  flex: none;
+  background: #fff;
+  border-radius: 8px;
+  border: 1.5px solid var(--line);
+}
+
+.paper {
+  background: #fbf7ee;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin: 8px 0;
+  font-family: Georgia, serif;
+}
+
+.paper .masthead {
+  font-weight: bold;
+  font-size: 17px;
+  border-bottom: 2px solid var(--ink);
+  margin-bottom: 4px;
+}
+
+.paper .masthead small {
+  font-weight: normal;
+  font-size: 11px;
+}
+
+.paper h4 {
+  margin: 6px 0 2px;
+  font-size: 13px;
+}
+
+.paper p {
+  margin: 0 0 4px;
+  font-size: 12px;
+}
+
+.reply {
+  font-size: 12px;
+  color: var(--plum);
+  margin: 2px 0;
+}
+
+.star-guest {
+  background: #fff6d6;
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+
+.room-map {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 8px 0;
+}
+
+.room-row {
+  display: flex;
+  gap: 3px;
+}
+
+.room-cell {
+  flex: 1;
+  font-size: 11px;
+  padding: 2px 0;
+  border-width: 1.5px;
+}
+
+.room-cell.ready {
+  background: #ffffff;
+}
+
+.room-cell.dirty {
+  background: #d9c7b0;
+}
+
+.room-cell.delighted {
+  background: #7fd47c;
+}
+
+.room-cell.happy {
+  background: #c7f0c2;
+}
+
+.room-cell.okay {
+  background: #fff1a8;
+}
+
+.room-cell.grumpy {
+  background: #ffcf8a;
+}
+
+.room-cell.furious {
+  background: #ff9b9b;
+}
+
+.badges .tag {
+  background: #ffe9a8;
+}

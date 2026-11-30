@@ -79,7 +79,7 @@ test('step advances one tick and changing the seed restarts the level', async ({
 });
 
 test('looks right: the Supply Closet standoff', async ({ page }) => {
-  await page.goto('/?scenario=philosophers&seed=3&tick=1054&select=r0');
+  await page.goto('/?scenario=philosophers&seed=6&tick=619&select=r0');
   await id(page, 'scroller').evaluate((el) => (el.scrollTop = el.scrollHeight));
   await expect(page).toHaveScreenshot('philosophers-standoff.png');
 });
@@ -88,4 +88,43 @@ test('looks right: a busy hotel', async ({ page }) => {
   await page.goto('/?scenario=grand-opening&seed=1&tick=400');
   await id(page, 'scroller').evaluate((el) => (el.scrollTop = 0));
   await expect(page).toHaveScreenshot('grand-opening.png');
+});
+
+test('the Guests tab lists every party, with the news and the room map', async ({ page }) => {
+  await page.goto('/?scenario=grand-opening&seed=1&tick=600');
+  await id(page, 'tab-guests').click();
+  await expect(id(page, 'newspaper')).toContainText('The Daily Squeak');
+  await expect(id(page, 'room-map').locator('button')).toHaveCount(25);
+  const rows = id(page, 'party-row');
+  expect(await rows.count()).toBeGreaterThan(5);
+  await rows.first().locator('button.link').click();
+  await expect(id(page, 'guest-needs')).toBeVisible();
+  await expect(id(page, 'guest-mood')).toContainText(/delighted|happy|okay|grumpy|furious/);
+  await expect(page).toHaveURL(/select=g\d+/);
+});
+
+test('clicking an empty part of a room inspects the room', async ({ page }) => {
+  await page.goto('/?scenario=grand-opening&seed=1&tick=600');
+  await id(page, 'tab-guests').click();
+  await id(page, 'room-map').locator('button', { hasText: '305' }).click();
+  await expect(id(page, 'inspect-name')).toContainText('Room 305');
+  await expect(page).toHaveURL(/select=m14/);
+  await page.goto('/?scenario=grand-opening&seed=1&tick=600&select=m14');
+  await expect(id(page, 'inspect-name')).toContainText('Room 305');
+});
+
+test('reviews can be filtered', async ({ page }) => {
+  await page.goto('/?scenario=grand-opening&seed=1&tick=2000');
+  await id(page, 'tab-reviews').click();
+  const all = await id(page, 'review').count();
+  expect(all).toBeGreaterThan(3);
+  await page.locator('select[data-review-filter]').selectOption('low');
+  const low = await id(page, 'review').count();
+  expect(low).toBeLessThan(all);
+});
+
+test('looks right: guests at home', async ({ page }) => {
+  await page.goto('/?scenario=towel-fight&seed=1&tick=500&tab=guests');
+  await id(page, 'scroller').evaluate((el) => (el.scrollTop = 200));
+  await expect(page).toHaveScreenshot('guests-at-home.png');
 });

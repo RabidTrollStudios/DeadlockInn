@@ -49,8 +49,40 @@ A cutaway, side view: the lobby floor and five guest floors of five rooms each (
 - **Service elevator** on the left, for robots only. One robot holds it at a time.
 - **Guest lift** on the right. Guests never queue with robots.
 
-Guests check in, wander between their room and the cafe, sleep, watch TV, take baths, ring for
-towels and room service, and leave a review on the way out. Their requests go on the job board.
+## The guests
+
+Guests are why the robots have work to do, and they remember everything the robots get wrong.
+
+- **Who comes.** Twelve species (duck, bunny, bear, cat, frog, owl, pig, fox, raccoon, hedgehog,
+  sloth, penguin), each with its own pace of life, likes, dislikes, voice and favourite floor. Each
+  guest also has a personality (chatty, a foodie, a neat freak, a bookworm...). They come alone, as
+  couples or as families with children, for a reason: a business trip, a honeymoon, a birthday, a
+  spa break. A booking calendar plans each day's arrivals; Grand Opening also books a conference
+  that arrives on one bus.
+- **Arriving.** Parties queue at the front desk and check in one at a time. Kept waiting too long,
+  some walk out. Owls and cats are moved up high if a room is free; bears and sloths low down.
+- **Living.** Needs (hunger, energy, hygiene, fun, company) run down at each species' pace. Guests
+  choose what to do by how badly they need it: sleep, nap, TV, books, bubble baths, the minibar,
+  yoga, ukulele, phone calls, stargazing, board games, puzzles, the cafe, the lobby piano,
+  karaoke, the gift shop. Kids build pillow forts, play tag in the hall and sometimes get lost.
+  The inn runs a daily programme (breakfast, morning stretch, cocoa hour, piano night, movie
+  night) and the weather changes every day.
+- **Asking for things.** A guest who wants a bath in a room with no towels rings for towels; an
+  empty minibar means room service; birthday parties order a cake for a set time. Each request
+  is a job on the board. Bags wait at the desk until a bellhop brings them up.
+- **Each other.** Guests chat in the cafe, become friends and visit each other's rooms. Bears and
+  pigs snore through the wall, owls hoot all night, raccoons raid the minibar next door, and cats
+  knock towels into the tub (which means more towels).
+- **Mood and memory.** Mood comes from needs, minus a grievance for every request still waiting,
+  plus surprises. Guests keep a diary: long waits, double deliveries, robot standoffs they walked
+  past (with photos), complaints they made at the desk.
+- **Reviews.** On the way out, the party writes a review from its most memorable diary moments,
+  in its species' voice, and the manager replies. The Daily Squeak reports the day's biggest
+  stories.
+
+The **Guests** tab shows the newspaper, a map of all 25 rooms coloured by mood, the arrivals,
+mood over the day, and every party. Click a guest to see their needs, mood (and why), diary and
+what they are thinking of doing next; click an empty part of a room to inspect the room.
 
 ## The levels
 
@@ -85,7 +117,7 @@ Any moment can be opened by URL:
 /?scenario=standoff&seed=1&tick=588&select=r0
 ```
 
-`select` is `r` plus a robot number or `g` plus a guest number. The page exposes
+`select` is `r` plus a robot number, `g` plus a guest number, or `m` plus a room index (0-24). The page exposes
 `window.deadlockInn` (`world()`, `tick()`, `hash()`, `summary()`, `incidents()`, `playing()`,
 `goto(tick)`) for tests and the console.
 
@@ -144,8 +176,11 @@ They watch and report; they never fix anything.
 - `src/sim/`: the simulation, with no browser code. Integers only, seeded random streams stored
   in the world, no wall-clock time.
   `bt.ts` (tree runtime), `actions.ts` (leaves), `world.ts` (the tick, locks, elevator),
-  `guests.ts`, `detect.ts`, `hotel.ts` (layout and jobs), `trees.ts`, `scenarios.ts`.
-- `src/ui/`: canvas drawing, panels and the page.
+  `detect.ts`, `hotel.ts` (layout and jobs), `trees.ts`, `scenarios.ts`; guests in `guests.ts`
+  (parties, the desk, requests), `life.ts` (needs, activities, mood), `species.ts`, `quirks.ts`,
+  `social.ts`, `trips.ts` (purposes, weather), `events.ts`, `bookings.ts`, `reviews.ts`, `news.ts`.
+- `src/ui/`: canvas drawing (`render.ts`, `guestArt.ts`, `lobbyArt.ts`, `canvas.ts`), panels
+  (`panels.ts`, `guestPanels.ts`) and the page (`main.ts`).
 - `tests/unit/`, `tests/e2e/`, `scripts/shift.ts`.
 
 ## License

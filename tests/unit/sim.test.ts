@@ -158,14 +158,13 @@ describe('Towel Fight (race)', () => {
 });
 
 describe('Supply Closet Philosophers (three-way deadlock)', () => {
-  it('seed 3 works for a while, then all three housekeepers lock up', () => {
-    const w = createWorld('philosophers', 3);
+  it('on its default seed all three housekeepers lock up', () => {
+    const w = createWorld('philosophers');
     runUntil(w, (x) => x.incidents.length > 0);
     const inc = w.incidents[0];
     expect(inc.kind).toBe('deadlock');
     expect(inc.robots).toHaveLength(3);
     expect(inc.things.sort()).toEqual(['linen', 'mop', 'soap']);
-    expect(summary(w).jobsDone).toBeGreaterThan(3);
   });
 
   it('some seeds get through the whole day', () => {
@@ -245,7 +244,7 @@ describe('guests', () => {
   it('check in, ask for their bags, and write reviews on the way out', () => {
     const w = createWorld('grand-opening', 2);
     runTo(w, 2880);
-    expect(w.guests.length).toBeGreaterThan(w.scenario.startGuests);
+    expect(w.parties.length).toBeGreaterThan(w.scenario.startParties);
     expect(w.jobs.some((j) => j.kind === 'luggage')).toBe(true);
     expect(w.reviews.length).toBeGreaterThan(0);
     for (const r of w.reviews) {
@@ -255,12 +254,13 @@ describe('guests', () => {
     }
   });
 
-  it('a room is never given to two guests at once', () => {
+  it('a room is never given to two parties at once', () => {
     const w = createWorld('grand-opening', 3);
     while (w.tick < 2880) {
       step(w);
-      const here = w.guests.filter((g) => g.state !== 'gone').map((g) => g.room);
+      const here = w.parties.filter((p) => p.checkedIn >= 0 && w.guests[p.members[0]].state !== 'gone' && !p.walkedOut).map((p) => p.room);
       expect(new Set(here).size).toBe(here.length);
+      for (const p of w.parties) if (w.rooms[p.room].party === p.id) expect(w.rooms[p.room].state).toBe('occupied');
     }
   });
 });

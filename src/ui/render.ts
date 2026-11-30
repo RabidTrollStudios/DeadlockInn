@@ -3,18 +3,14 @@
 // between the last tick and this one so robots glide instead of hopping.
 
 import { waitsOn } from '../sim/detect';
-import { clockOf, CORRIDOR, FLOORS, LIFT_TICKS, LIFT_X, PLACES, SHAFT_X, WIDTH, CAR_TICKS } from '../sim/hotel';
-import type { Guest, Mood, Robot, Room, ThingId, World } from '../sim/types';
+import { clockOf, CORRIDOR, FLOORS, LIFT_X, PLACES, SHAFT_X, CAR_TICKS } from '../sim/hotel';
+import type { Mood, Robot, Room, ThingId, World } from '../sim/types';
+import { bubble, CANVAS_H, CANVAS_W, CELL, circle, cx, ease, FLOOR_H, floorLine, floorTop, INK, label, ROOF, roundRect, SLAB, STREET, type Before, type Scene } from './canvas';
+import { drawGuestBubbles, drawGuests, drawLobbyDecor, drawRoomStock, guestPos, moodColor } from './guestArt';
+import { drawEventSign, drawGuestLift, drawPlants, drawReceptionist, drawRoomLights, drawTaxi, drawThoughts, drawWeatherGear, drawWindow } from './lobbyArt';
 
-export const CELL = 36;
-export const FLOOR_H = 132;
-export const ROOF = 96;
-export const STREET = 44;
-export const CANVAS_W = WIDTH * CELL;
-export const CANVAS_H = ROOF + FLOORS * FLOOR_H + STREET;
-const SLAB = 12;
+export { CANVAS_H, CANVAS_W, floorLine, type Before, type Scene } from './canvas';
 
-const INK = '#3b2f4a';
 const ROLE_COLOR: Record<string, string> = {
   bellhop: '#e05a5a',
   launderbot: '#3fb6b2',
@@ -22,41 +18,6 @@ const ROLE_COLOR: Record<string, string> = {
   runner: '#f29a38',
 };
 const ROOM_PAPER = ['#fde2e4', '#e2ece9', '#fff1c1', '#dfe7fd', '#f0e1f7'];
-const SPECIES_COLOR: Record<string, string> = {
-  duck: '#ffe27a',
-  bunny: '#f4f0ec',
-  bear: '#b58257',
-  cat: '#9aa3b5',
-  frog: '#8fd47c',
-  owl: '#c49a6c',
-  pig: '#f7b3c2',
-  fox: '#f08c4a',
-};
-
-/** Where things were last tick, for easing. */
-export interface Before {
-  robots: { floor: number; x: number }[];
-  guests: { floor: number; x: number }[];
-  car: number;
-}
-
-export interface Scene {
-  world: World;
-  before: Before | null;
-  /** 0..1 progress from last tick to this one. */
-  t: number;
-  selected: { kind: 'robot' | 'guest'; id: number } | null;
-  /** Wall-clock milliseconds, for blinking lights only. Never fed back into the sim. */
-  now: number;
-}
-
-export function floorTop(floor: number): number {
-  return ROOF + (FLOORS - 1 - floor) * FLOOR_H;
-}
-export function floorLine(floor: number): number {
-  return floorTop(floor) + FLOOR_H - SLAB;
-}
-const cx = (x: number) => x * CELL + CELL / 2;
 
 export function snapshot(w: World): Before {
   return {
@@ -68,10 +29,6 @@ export function snapshot(w: World): Before {
 
 function carPos(w: World): number {
   return w.car.floor + (w.car.dir * w.car.timer) / CAR_TICKS;
-}
-
-function ease(a: number, b: number, t: number) {
-  return Math.abs(b - a) > 2 ? b : a + (b - a) * t;
 }
 
 /** Screen position of a robot's feet. */
@@ -92,32 +49,27 @@ function crowdOffset(w: World, r: Robot): number {
   return (same.indexOf(r) - (same.length - 1) / 2) * 30;
 }
 
-export function guestPos(s: Scene, g: Guest): { x: number; y: number } {
-  const b = s.before?.guests[g.id];
-  const x = b ? ease(b.x, g.x, s.t) : g.x;
-  let y = floorLine(g.floor);
-  if (g.x === LIFT_X && g.lift > 0) {
-    const dir = Math.sign(roomFloor(s.world, g) - g.floor) || 0;
-    y -= (dir * g.lift * FLOOR_H) / LIFT_TICKS;
-  }
-  return { x: cx(x) + (g.state === 'cafe' ? 0 : 4), y };
-}
-
-function roomFloor(w: World, g: Guest): number {
-  return g.state === 'leaving' || (g.state === 'cafe' && g.activity === 'walk') ? 0 : w.rooms[g.room].floor;
-}
-
 export function draw(ctx: CanvasRenderingContext2D, s: Scene) {
   const w = s.world;
   const { hour } = clockOf(w.tick);
   const night = hour >= 21 || hour < 6;
   drawSky(ctx, night);
-  for (let f = FLOORS - 1; f >= 1; f--) drawGuestFloor(ctx, w, f, night);
+  for (let f = FLOORS - 1; f >= 1; f--) drawGuestFloor(ctx, w, f, night, s.now);
   drawLobby(ctx, w);
   drawShafts(ctx, s);
-  for (const room of w.rooms) drawRoomSigns(ctx, room);
+  for (const room of w.rooms) drawRoomSigns(ctx, w, room);
+  drawLobbyDecor(ctx, w);
+  drawEventSign(ctx, w);
+  drawPlants(ctx);
+  drawReceptionist(ctx, s);
+  drawTaxi(ctx, s);
   drawThings(ctx, s);
-  for (const g of w.guests) if (g.state !== 'gone') drawGuest(ctx, s, g);
+  drawGuestLift(ctx, s);
+  drawGuests(ctx, s);
+  drawLights(ctx, w, night);
+  drawSelectedRoom(ctx, s);
+  drawWeatherGear(ctx, s);
+  drawThoughts(ctx, s);
   drawWaits(ctx, s);
   for (const r of w.robots) drawRobot(ctx, s, r);
   // Speech bubbles; robots standing close together stack theirs so every line stays readable.
@@ -129,6 +81,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: Scene) {
     placed.push(at);
     bubble(ctx, { x: at.x, y: at.y - lift * 24 }, r.say.text, r.mood === 'angry' ? '#ffd6d6' : '#fff');
   }
+  drawGuestBubbles(ctx, s);
 }
 
 function drawSky(ctx: CanvasRenderingContext2D, night: boolean) {
@@ -164,11 +117,11 @@ function drawSky(ctx: CanvasRenderingContext2D, night: boolean) {
   ctx.fillRect(0, CANVAS_H - STREET, CANVAS_W, 8);
 }
 
-function drawGuestFloor(ctx: CanvasRenderingContext2D, w: World, f: number, night: boolean) {
+function drawGuestFloor(ctx: CanvasRenderingContext2D, w: World, f: number, night: boolean, now: number) {
   const top = floorTop(f);
   ctx.fillStyle = '#efe4d2';
   ctx.fillRect(0, top, CANVAS_W, FLOOR_H);
-  for (const room of w.rooms.filter((r) => r.floor === f)) drawRoom(ctx, w, room, top, night);
+  for (const room of w.rooms.filter((r) => r.floor === f)) drawRoom(ctx, w, room, top, night, now);
   slab(ctx, top);
 }
 
@@ -179,11 +132,12 @@ function slab(ctx: CanvasRenderingContext2D, top: number) {
   ctx.fillRect(0, top + FLOOR_H - SLAB, CANVAS_W, 3);
 }
 
-function drawRoom(ctx: CanvasRenderingContext2D, w: World, room: Room, top: number, night: boolean) {
+function drawRoom(ctx: CanvasRenderingContext2D, w: World, room: Room, top: number, night: boolean, now: number) {
   const x = room.x0 * CELL;
   const width = 5 * CELL;
   const floorY = top + FLOOR_H - SLAB;
-  const guest = room.guest !== null ? w.guests[room.guest] : null;
+  const inRoom = room.party !== null ? w.parties[room.party].members.map((id) => w.guests[id]).filter((g) => g.busy) : [];
+  const doing = (id: string) => inRoom.some((g) => g.activity === id);
   ctx.fillStyle = ROOM_PAPER[room.index % ROOM_PAPER.length];
   ctx.fillRect(x + 3, top + 6, width - 6, FLOOR_H - SLAB - 6);
   // Wallpaper dots.
@@ -192,19 +146,13 @@ function drawRoom(ctx: CanvasRenderingContext2D, w: World, room: Room, top: numb
   ctx.fillStyle = '#c9b49d';
   ctx.fillRect(x, top, 3, FLOOR_H - SLAB);
   ctx.fillRect(x + width - 3, top, 3, FLOOR_H - SLAB);
-  // Window.
-  ctx.fillStyle = night ? '#2c3168' : '#bfe6fb';
-  roundRect(ctx, x + 64, top + 18, 48, 30, 4);
-  ctx.fill();
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth = 3;
-  ctx.stroke();
+  drawWindow(ctx, x + 64, top + 18, w.weather, night, now, room.index);
   // Bed.
   ctx.fillStyle = '#ffffff';
-  roundRect(ctx, x + 6, floorY - 22, 56, 16, 5);
+  roundRect(ctx, x + 6, floorY - 22, 44, 16, 5);
   ctx.fill();
   ctx.fillStyle = '#7fa7d9';
-  roundRect(ctx, x + 22, floorY - 24, 40, 14, 5);
+  roundRect(ctx, x + 20, floorY - 24, 30, 14, 5);
   ctx.fill();
   ctx.fillStyle = '#8c6d5a';
   ctx.fillRect(x + 6, floorY - 34, 6, 34);
@@ -212,7 +160,7 @@ function drawRoom(ctx: CanvasRenderingContext2D, w: World, room: Room, top: numb
   ctx.fillStyle = '#3d3d4d';
   roundRect(ctx, x + 2 * CELL + 6, floorY - 54, 26, 18, 3);
   ctx.fill();
-  if (guest?.activity === 'tv' && guest.state === 'inRoom') {
+  if (doing('tv')) {
     ctx.fillStyle = '#9cf0ff';
     ctx.fillRect(x + 2 * CELL + 9, floorY - 51, 20, 12);
   }
@@ -228,20 +176,30 @@ function drawRoom(ctx: CanvasRenderingContext2D, w: World, room: Room, top: numb
   ctx.strokeStyle = '#a7c6d9';
   ctx.lineWidth = 2;
   ctx.stroke();
-  if (guest?.activity === 'bath' && guest.state === 'inRoom') {
-    ctx.fillStyle = '#dff6ff';
-    for (let i = 0; i < 5; i++) circle(ctx, x + 4 * CELL + 2 + i * 6, floorY - 22 - (i % 2) * 4, 5);
-  }
+  // Armchair.
+  ctx.fillStyle = '#c0607a';
+  roundRect(ctx, x + CELL + 16, floorY - 22, 22, 22, 6);
+  ctx.fill();
+  ctx.fillStyle = '#a84d66';
+  ctx.fillRect(x + CELL + 16, floorY - 30, 22, 10);
+  drawRoomStock(ctx, room, top);
   if (room.state === 'dirty') {
     ctx.fillStyle = 'rgba(120,100,80,0.35)';
     for (let i = 0; i < 6; i++) circle(ctx, x + 20 + i * 27, floorY - 6 - (i % 2) * 6, 6);
   }
 }
 
-function drawRoomSigns(ctx: CanvasRenderingContext2D, room: Room) {
+function drawLights(ctx: CanvasRenderingContext2D, w: World, night: boolean) {
+  for (const room of w.rooms) drawRoomLights(ctx, w, room.index, room.x0 * CELL, floorTop(room.floor), FLOOR_H - SLAB, night);
+}
+
+function drawRoomSigns(ctx: CanvasRenderingContext2D, w: World, room: Room) {
   const top = floorTop(room.floor);
   const x = room.x0 * CELL + 5 * CELL - 46;
-  ctx.fillStyle = room.state === 'dirty' ? '#ffcf8a' : room.state === 'ready' ? '#c7f0c2' : '#fff';
+  const party = room.party !== null ? w.parties[room.party] : null;
+  const moods = party ? party.members.map((id) => w.guests[id]).filter((g) => g.state !== 'gone').map((g) => g.mood) : [];
+  const mood = moods.length ? moods.reduce((a, b) => a + b, 0) / moods.length : -1;
+  ctx.fillStyle = room.state === 'dirty' ? '#d9c7b0' : mood >= 0 ? moodColor(mood) : '#ffffff';
   roundRect(ctx, x, top + 10, 40, 18, 5);
   ctx.fill();
   ctx.strokeStyle = INK;
@@ -302,11 +260,7 @@ function drawLobby(ctx: CanvasRenderingContext2D, w: World) {
   ctx.fillStyle = '#404552';
   for (let i = 0; i < 3; i++) circle(ctx, 9 * CELL + 22 + i * 34, y - 40, 7);
   label(ctx, 'Kitchen', kx - CELL, top + 22, INK);
-  // Cafe.
-  ctx.fillStyle = '#c98f5f';
-  ctx.fillRect(19 * CELL + 10, y - 26, 3 * CELL - 20, 5);
-  ctx.fillRect(cx(PLACES.cafe) - 2, y - 26, 4, 26);
-  label(ctx, 'Cafe', cx(PLACES.cafe), top + 22, INK);
+  label(ctx, 'Cafe', cx(PLACES.cafe) - CELL / 2, top + 22, INK);
   // Front desk and bell.
   const dx = cx(PLACES.desk);
   ctx.fillStyle = '#8c5a7a';
@@ -605,146 +559,6 @@ function cargoIcon(ctx: CanvasRenderingContext2D, kind: string, x: number, y: nu
   }
 }
 
-function drawGuest(ctx: CanvasRenderingContext2D, s: Scene, g: Guest) {
-  const { x, y } = guestPos(s, g);
-  const color = SPECIES_COLOR[g.species] ?? '#ddd';
-  const sleeping = g.activity === 'sleep' && g.state === 'inRoom';
-  ctx.save();
-  if (sleeping) {
-    ctx.translate(x, y - 24);
-    ctx.rotate(-Math.PI / 2);
-    ctx.translate(-x, -y + 10);
-  }
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2;
-  ctx.fillStyle = color;
-  // Ears and species bits, drawn behind the head.
-  const hy = y - 34;
-  if (g.species === 'bunny') {
-    for (const ex of [-5, 5]) ellipse(ctx, x + ex, hy - 16, 3.5, 10);
-  } else if (g.species === 'cat' || g.species === 'fox') {
-    for (const ex of [-1, 1]) tri(ctx, x + ex * 8, hy - 9, x + ex * 2, hy - 8, x + ex * 9, hy - 18);
-  } else if (g.species === 'bear' || g.species === 'pig') {
-    for (const ex of [-8, 8]) circle(ctx, x + ex, hy - 8, 4.5), ctx.stroke();
-  } else if (g.species === 'owl') {
-    for (const ex of [-1, 1]) tri(ctx, x + ex * 9, hy - 6, x + ex * 3, hy - 8, x + ex * 10, hy - 15);
-  }
-  // Body and head.
-  ellipse(ctx, x, y - 12, 10, 12);
-  circle(ctx, x, hy, 11);
-  ctx.stroke();
-  // Face.
-  ctx.fillStyle = INK;
-  const look = g.dir * 2;
-  if (sleeping) {
-    ctx.beginPath();
-    ctx.moveTo(x - 6 + look, hy - 1);
-    ctx.lineTo(x - 2 + look, hy - 1);
-    ctx.moveTo(x + 2 + look, hy - 1);
-    ctx.lineTo(x + 6 + look, hy - 1);
-    ctx.stroke();
-  } else if (g.species === 'frog') {
-    for (const ex of [-5, 5]) {
-      ctx.fillStyle = color;
-      circle(ctx, x + ex, hy - 10, 5);
-      ctx.stroke();
-      ctx.fillStyle = INK;
-      circle(ctx, x + ex + look / 2, hy - 10, 2);
-    }
-  } else {
-    circle(ctx, x - 4 + look, hy - 2, 1.8);
-    circle(ctx, x + 4 + look, hy - 2, 1.8);
-  }
-  if (g.species === 'duck') {
-    ctx.fillStyle = '#f29a38';
-    ellipse(ctx, x + look * 2, hy + 4, 6, 3);
-  } else if (g.species === 'pig') {
-    ctx.fillStyle = '#f08aa3';
-    ellipse(ctx, x + look, hy + 4, 4.5, 3);
-  } else if (!sleeping) {
-    ctx.beginPath();
-    ctx.arc(x + look, hy + 3, 3, 0.2 * Math.PI, 0.8 * Math.PI);
-    ctx.stroke();
-  }
-  ctx.fillStyle = 'rgba(255,120,140,0.45)';
-  circle(ctx, x - 7 + look, hy + 3, 2.5);
-  circle(ctx, x + 7 + look, hy + 3, 2.5);
-  ctx.restore();
-  if (sleeping) label(ctx, 'z Z', x + 14, y - 46 - (s.now / 400) % 6, '#7a6fd1', 12);
-  if (g.activity === 'read' && g.state === 'inRoom') {
-    ctx.fillStyle = '#e05a5a';
-    ctx.fillRect(x + g.dir * 9 - 5, y - 24, 10, 8);
-  }
-  if (g.activity === 'cocoa') {
-    ctx.fillStyle = '#8b5a3c';
-    ctx.fillRect(x + 8, y - 22, 7, 8);
-  }
-  if (s.selected?.kind === 'guest' && s.selected.id === g.id) {
-    ctx.strokeStyle = '#2f80ed';
-    ctx.lineWidth = 3;
-    circle(ctx, x, y - 24, 24);
-    ctx.stroke();
-  }
-}
-
-function bubble(ctx: CanvasRenderingContext2D, at: { x: number; y: number }, text: string, fill: string) {
-  ctx.font = 'bold 11px "Trebuchet MS", sans-serif';
-  const width = ctx.measureText(text).width + 14;
-  const x = Math.max(4, Math.min(CANVAS_W - width - 4, at.x - width / 2));
-  const y = at.y - 98;
-  ctx.fillStyle = fill;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.5;
-  roundRect(ctx, x, y, width, 20, 8);
-  ctx.fill();
-  ctx.stroke();
-  tri(ctx, at.x - 5, y + 20, at.x + 5, y + 20, at.x, y + 28);
-  ctx.fillStyle = INK;
-  ctx.textAlign = 'left';
-  ctx.fillText(text, x + 7, y + 14);
-}
-
-function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, size = 12) {
-  ctx.font = `bold ${size}px "Trebuchet MS", sans-serif`;
-  ctx.textAlign = 'center';
-  if (color === '#fff') {
-    ctx.fillStyle = 'rgba(59,47,74,0.7)';
-    const w = ctx.measureText(text).width + 8;
-    roundRect(ctx, x - w / 2, y - size + 1, w, size + 3, 4);
-    ctx.fill();
-  }
-  ctx.fillStyle = color;
-  ctx.fillText(text, x, y);
-}
-
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-}
-
-function circle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-function ellipse(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number) {
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-}
-
-function tri(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number) {
-  ctx.beginPath();
-  ctx.moveTo(x1, y1);
-  ctx.lineTo(x2, y2);
-  ctx.lineTo(x3, y3);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-}
-
 /** The robot or guest under a click, if any. */
 export function pick(s: Scene, px: number, py: number): Scene['selected'] {
   let best: Scene['selected'] = null;
@@ -760,5 +574,26 @@ export function pick(s: Scene, px: number, py: number): Scene['selected'] {
     const d = (p.x - px) ** 2 + (p.y - 24 - py) ** 2;
     if (d < bestD) (bestD = d), (best = { kind: 'guest', id: g.id });
   }
-  return best;
+  return best ?? roomAt(s.world, px, py);
+}
+
+/** The guest room under a point, if any. */
+export function roomAt(w: World, px: number, py: number): Scene['selected'] {
+  const cell = Math.floor(px / CELL);
+  for (const room of w.rooms) {
+    const top = floorTop(room.floor);
+    if (py >= top && py < top + FLOOR_H && cell >= room.x0 && cell < room.x0 + 5) return { kind: 'room', id: room.index };
+  }
+  return null;
+}
+
+function drawSelectedRoom(ctx: CanvasRenderingContext2D, s: Scene) {
+  if (s.selected?.kind !== 'room') return;
+  const room = s.world.rooms[s.selected.id];
+  ctx.strokeStyle = '#2f80ed';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([10, 6]);
+  roundRect(ctx, room.x0 * CELL + 2, floorTop(room.floor) + 3, 5 * CELL - 4, FLOOR_H - SLAB - 3, 6);
+  ctx.stroke();
+  ctx.setLineDash([]);
 }

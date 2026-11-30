@@ -66,6 +66,8 @@ export interface Robot {
   /** Ticks on which the robot moved, newest last (for the livelock detector). */
   moves: number[];
   jobsDone: number;
+  /** Thank-you notes from guests. */
+  notes: string[];
 }
 
 export interface Thing {
@@ -89,6 +91,7 @@ export interface Job {
   id: number;
   kind: JobKind;
   room: number;
+  /** The guest who asked, if a guest asked. */
   guest: number | null;
   posted: number;
   claimedBy: number | null;
@@ -105,28 +108,115 @@ export interface Room {
   floor: number;
   x0: number;
   door: number;
-  guest: number | null;
+  /** The party staying here, if any. */
+  party: number | null;
   state: 'ready' | 'occupied' | 'dirty';
   dirtySince: number;
+  /** Fresh towels left, and snacks left in the minibar. */
+  towels: number;
+  minibar: number;
 }
 
-export type GuestState = 'arriving' | 'checkin' | 'toRoom' | 'inRoom' | 'cafe' | 'leaving' | 'gone';
+/** A booking: one guest, a couple, or a family, sharing one room. */
+export interface Party {
+  id: number;
+  room: number;
+  members: number[];
+  arrived: number;
+  checkout: number;
+  /** Their bags have reached the room, and they have unpacked. */
+  bags: boolean;
+  unpacked: boolean;
+  /** Tick check-in finished, or -1 while still in the lobby. */
+  checkedIn: number;
+  /** Why they came (see PURPOSES). */
+  purpose: string;
+  /** Birthday parties order a cake for this tick (-1 if none), and the job it became. */
+  cakeAt: number;
+  cakeJob: number | null;
+  /** Someone has already been down to the desk to complain. */
+  complained: boolean;
+  /** Gave up in the check-in line and left without staying. */
+  walkedOut: boolean;
+  /** The group they travel with, if any. */
+  group: string | null;
+  /** Asked for at the desk: a later checkout, or a room high up or low down. */
+  special: string | null;
+}
+
+export type DiaryKind =
+  | 'checkin'
+  | 'queue'
+  | 'waited'
+  | 'served'
+  | 'double'
+  | 'missing'
+  | 'witness'
+  | 'chat'
+  | 'meal'
+  | 'unpack'
+  | 'treat'
+  | 'restless'
+  | 'complaint'
+  | 'visit'
+  | 'birthday';
+
+/** Something a guest will remember. Weight decides what makes it into the review. */
+export interface DiaryEntry {
+  tick: number;
+  kind: DiaryKind;
+  text: string;
+  weight: number;
+}
+
+export type GuestState = 'arriving' | 'queue' | 'checkin' | 'toRoom' | 'inRoom' | 'outing' | 'leaving' | 'gone';
 
 export interface Guest {
   id: number;
   name: string;
   species: string;
-  room: number;
+  /** Personality on top of the species (see TRAITS). */
+  trait: string;
+  party: number;
+  kid: boolean;
   floor: number;
   x: number;
   dir: number;
   state: GuestState;
   activity: string;
+  /** Tick the current activity ends (it starts once the guest reaches its spot). */
   until: number;
-  checkout: number;
-  /** Ticks left riding the guest lift to the next floor. */
+  /** Arrived at the activity's spot and doing it. */
+  busy: boolean;
+  /** Ticks into the current step on the guest lift, or since the last step for slow walkers. */
   lift: number;
-  jobs: number[];
+  pace: number;
+  needs: Record<'hunger' | 'energy' | 'hygiene' | 'fun' | 'social', number>;
+  mood: number;
+  moodSum: number;
+  moodTicks: number;
+  /** Extra mood from recent surprises; fades over time. */
+  boost: number;
+  /** Room service arrived and is waiting to be eaten. */
+  meal: boolean;
+  say: { text: string; until: number } | null;
+  diary: DiaryEntry[];
+  /** Keys of things already noticed, so each is remembered once. */
+  seen: string[];
+  /** The robot who served this guest best, if one stood out. */
+  fan: number | null;
+  /** Guests met at the inn, and the one being visited right now. */
+  friends: number[];
+  visiting: number | null;
+  /** Needs every half hour (hunger, energy, hygiene, fun, social), for the guest's chart. */
+  needsLog: number[][];
+  /** What they did today and when, newest last. */
+  history: { tick: number; activity: string }[];
+  hometown: string;
+  hobby: string;
+  /** A kid who wandered off to another floor, and the parent out looking for them. */
+  lost: boolean;
+  searching: number | null;
 }
 
 export interface Incident {
@@ -142,8 +232,14 @@ export interface Review {
   guest: string;
   species: string;
   room: number;
+  party: number;
   stars: number;
+  title: string;
   text: string;
+  /** The diary moments the review mentions. */
+  highlights: DiaryKind[];
+  /** What the inn's manager wrote back. */
+  reply: string;
 }
 
 export interface RobotSpec {
@@ -163,9 +259,14 @@ export interface ScenarioDef {
   ticks: number;
   seed: number;
   jobs: JobKind[];
-  /** Arrivals per 1000 ticks-chances, and percent chances a guest asks for things. */
-  rates: { arrive: number; towels: number; roomService: number };
-  startGuests: number;
+  /** Chance per tick (out of 1000) that a new party walks in, when a room is free. */
+  arrive: number;
+  /** What each room starts with and gets back when restocked: fresh towels and minibar snacks. */
+  stock: { towels: number; minibar: number };
+  /** Parties already staying when the level starts. */
+  startParties: number;
+  /** A group that arrives together on the first day, if any. */
+  group?: { name: string; hour: number; parties: number };
   robots: RobotSpec[];
 }
 
@@ -183,7 +284,17 @@ export interface World {
   jobs: Job[];
   rooms: Room[];
   guests: Guest[];
+  parties: Party[];
+  /** Parties waiting at the front desk, first in line first. */
+  deskQueue: number[];
+  deskBusyUntil: number;
   reviews: Review[];
+  /** Average guest mood every half hour, for the mood chart. */
+  moodLog: number[];
+  /** Today's weather (see WEATHERS). */
+  weather: string;
+  /** The booking calendar (see bookings.ts). */
+  bookings: { tick: number; group: string | null; status: 'expected' | 'arrived' | 'turnedAway' }[];
   incidents: Incident[];
   /** Robot ids in the order they took their turn this tick. */
   turnOrder: number[];

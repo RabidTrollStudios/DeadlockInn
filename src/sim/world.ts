@@ -10,7 +10,8 @@
 import { runLeaf } from './actions';
 import { loadTree, tickNode } from './bt';
 import { detect } from './detect';
-import { spawnGuest, updateGuests } from './guests';
+import { planDay } from './bookings';
+import { bookParty, guestsNotice, updateGuests } from './guests';
 import { FLOORS, isNarrow, ROOMS_PER_FLOOR, roomLayout, THING_HOME } from './hotel';
 import { shuffled, streamSeed } from './rng';
 import { scenarioById } from './scenarios';
@@ -30,7 +31,7 @@ export function createWorld(level: string | ScenarioDef, seed?: number): World {
   const rooms: Room[] = [];
   for (let i = 0; i < (FLOORS - 1) * ROOMS_PER_FLOOR; i++) {
     const l = roomLayout(i);
-    rooms.push({ index: i, number: l.number, floor: l.floor, x0: l.x0, door: l.door, guest: null, state: 'ready', dirtySince: 0 });
+    rooms.push({ index: i, number: l.number, floor: l.floor, x0: l.x0, door: l.door, party: null, state: 'ready', dirtySince: 0, towels: 0, minibar: 0 });
   }
   const w: World = {
     scenario,
@@ -44,7 +45,13 @@ export function createWorld(level: string | ScenarioDef, seed?: number): World {
     jobs: [],
     rooms,
     guests: [],
+    parties: [],
+    deskQueue: [],
+    deskBusyUntil: 0,
     reviews: [],
+    moodLog: [],
+    weather: 'sunny',
+    bookings: [],
     incidents: [],
     turnOrder: [],
     occ: {},
@@ -55,7 +62,8 @@ export function createWorld(level: string | ScenarioDef, seed?: number): World {
     seen: {},
   };
   const free = shuffled(rooms.map((r) => r.index), w, 'guestRng');
-  for (let i = 0; i < scenario.startGuests; i++) spawnGuest(w, free[i], true);
+  for (let i = 0; i < scenario.startParties; i++) bookParty(w, free[i], true);
+  planDay(w);
   return w;
 }
 
@@ -88,6 +96,7 @@ function makeRobot(id: number, name: string, role: string, tree: string, priorit
     progressTick: 0,
     moves: [],
     jobsDone: 0,
+    notes: [],
   };
 }
 
@@ -120,6 +129,7 @@ export function step(w: World) {
   handOut(w);
   carryThings(w);
   detect(w);
+  guestsNotice(w);
   setMoods(w);
   w.tick++;
 }
@@ -199,7 +209,9 @@ export function hashWorld(w: World): string {
     w.robots.map((r) => [r.floor, r.x, r.holding.join('+'), r.waitingOn ? JSON.stringify(r.waitingOn) : '', r.job, r.cargo, r.active, r.riding ? 1 : 0]),
     THINGS.map((id) => [w.things[id].holder, w.things[id].floor, w.things[id].x, w.things[id].carriedBy]),
     w.jobs.map((j) => [j.claimedBy, j.claims, j.done ? 1 : 0, j.doneBy.length]),
-    w.guests.map((g) => [g.state, g.floor, g.x, g.activity]),
+    w.guests.map((g) => [g.state, g.floor, g.x, g.activity, g.busy ? 1 : 0, g.mood, g.needs.hunger, g.needs.energy]),
+    w.rooms.map((r) => [r.party, r.state, r.towels, r.minibar]),
+    w.deskQueue,
     w.incidents.length,
   ];
   const text = JSON.stringify(parts);
@@ -212,6 +224,8 @@ export function hashWorld(w: World): string {
 export function summary(w: World) {
   const count = (k: string) => w.incidents.filter((i) => i.kind === k).length;
   const stars = w.reviews.length ? w.reviews.reduce((a, r) => a + r.stars, 0) / w.reviews.length : 0;
+  const here = w.guests.filter((g) => g.state !== 'gone');
+  const mood = here.length ? here.reduce((a, g) => a + g.mood, 0) / here.length : 0;
   return {
     jobsDone: w.jobs.filter((j) => j.done).length,
     jobsPosted: w.jobs.length,
@@ -222,6 +236,9 @@ export function summary(w: World) {
     firstIncident: w.incidents[0]?.tick ?? -1,
     reviews: w.reviews.length,
     stars: Math.round(stars * 10) / 10,
+    guests: here.length,
+    mood: Math.round(mood),
+    witnessed: w.guests.reduce((a, g) => a + g.diary.filter((d) => d.kind === 'witness').length, 0),
   };
 }
 

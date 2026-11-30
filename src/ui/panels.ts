@@ -4,9 +4,9 @@
 import { describe, flatten, HELP } from '../sim/bt';
 import { waitsOn } from '../sim/detect';
 import { clockOf, JOBS } from '../sim/hotel';
-import type { Guest, Incident, Robot, World } from '../sim/types';
+import type { Incident, Robot, World } from '../sim/types';
 
-export type Tab = 'inspect' | 'incidents' | 'board' | 'reviews';
+export type Tab = 'inspect' | 'guests' | 'incidents' | 'board' | 'reviews';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot' }[c]};`);
 
@@ -49,9 +49,22 @@ function robotFacts(w: World, r: Robot): string {
     ['Waiting for', waiting],
     ['Job', job ? `#${job.id} ${JOBS[job.kind].label}, room ${w.rooms[job.room].number}${job.claimedBy !== r.id ? ' (someone else signed it too!)' : ''}` : 'none'],
     ['Jobs done', String(r.jobsDone)],
+    ['Fans', String(w.guests.filter((g) => g.fan === r.id).length)],
+    ['Served', servedBy(w, r)],
     ['Priority', r.priority > 1 ? `${r.priority} (VIP)` : String(r.priority)],
   ];
   return `<dl class="facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+}
+
+/** The guests this robot has delivered to, most recent first. */
+function servedBy(w: World, r: Robot): string {
+  const names = w.jobs
+    .filter((j) => j.doneBy.includes(r.id) && j.guest !== null)
+    .reverse()
+    .map((j) => w.guests[j.guest!].name);
+  const unique = [...new Set(names)];
+  if (unique.length === 0) return 'nobody yet';
+  return esc(unique.slice(0, 4).join(', ')) + (unique.length > 4 ? ` and ${unique.length - 4} more` : '');
 }
 
 /** The tree as an outline, coloured by what each node returned on the current tick. */
@@ -69,18 +82,10 @@ export function treeView(w: World, r: Robot): string {
 export function robotPanel(w: World, r: Robot): string {
   return `<h2 data-testid="inspect-name">${esc(r.name)} <small>${r.role}</small></h2>
     ${robotFacts(w, r)}
+    ${r.notes.length ? `<details><summary>Thank-you notes (${r.notes.length})</summary><ul class="plain">${r.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></details>` : ''}
     <h3>Behavior tree</h3>
     <p class="legend"><span class="running">running</span> <span class="success">success</span> <span class="failure">failure</span> <span class="idle">not ticked</span></p>
     ${treeView(w, r)}`;
-}
-
-export function guestPanel(w: World, g: Guest): string {
-  const jobs = g.jobs.map((id) => w.jobs[id]);
-  const rows = jobs.map((j) => `<li>${JOBS[j.kind].label}: ${j.done ? `arrived after ${j.doneTick - j.posted} min${j.doneBy.length > 1 ? `, ${j.doneBy.length} times!` : ''}` : `waiting ${w.tick - j.posted} min`}</li>`);
-  return `<h2 data-testid="inspect-name">${esc(g.name)} <small>${g.species}</small></h2>
-    <dl class="facts"><dt>Room</dt><dd>${w.rooms[g.room].number}</dd><dt>Doing</dt><dd>${g.state === 'inRoom' ? g.activity : g.state}</dd>
-    <dt>Checks out</dt><dd>${clockText(g.checkout)}</dd></dl>
-    <h3>Asked for</h3><ul class="plain">${rows.join('') || '<li>Nothing yet</li>'}</ul>`;
 }
 
 export function scenarioPanel(w: World): string {
@@ -113,14 +118,4 @@ export function boardPanel(w: World): string {
   };
   return `<h3>Open (${open.length})</h3><table class="board"><tr><th>Job</th><th>What</th><th>Room</th><th>Taken by</th><th>Age</th></tr>${open.map(row).join('')}</table>
     <h3>Recently done</h3><table class="board">${recent.map(row).join('')}</table>`;
-}
-
-export function reviewsPanel(w: World): string {
-  if (w.reviews.length === 0) return '<p class="hint">No guests have checked out yet.</p>';
-  const stars = (n: number) => '★'.repeat(Math.floor(n)) + (n % 1 ? '½' : '');
-  return `<ul class="reviews">${w.reviews
-    .slice()
-    .reverse()
-    .map((r) => `<li><b>${esc(r.guest)}</b>, room ${r.room} <span class="stars">${stars(r.stars)}</span><p>“${esc(r.text)}”</p></li>`)
-    .join('')}</ul>`;
 }
