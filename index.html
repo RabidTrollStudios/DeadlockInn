@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Deadlock Inn</title>
+    <link rel="stylesheet" href="./src/ui/style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>Deadlock Inn <small>After You!</small></h1>
+      <label>Level
+        <select data-testid="scenario"></select>
+      </label>
+      <label>Seed <input data-testid="seed" type="number" min="1" step="1" /></label>
+      <span class="stat" data-testid="clock"></span>
+      <span class="stat" data-testid="stats"></span>
+    </header>
+    <main>
+      <section class="board-area">
+        <div class="controls">
+          <button data-testid="play" class="primary">Play</button>
+          <button data-testid="step">Step</button>
+          <span class="speeds">
+            <button data-testid="speed-1">1x</button>
+            <button data-testid="speed-4">4x</button>
+            <button data-testid="speed-16">16x</button>
+          </span>
+          <button data-testid="restart">Restart</button>
+          <label class="check"><input type="checkbox" data-testid="auto-pause" checked /> Pause on trouble</label>
+          <span class="hash" data-testid="hash" title="Fingerprint of this moment. Same seed, same tick, same fingerprint."></span>
+        </div>
+        <div class="canvas-wrap" data-testid="scroller">
+          <canvas data-testid="hotel"></canvas>
+        </div>
+        <div class="banner" data-testid="banner" hidden></div>
+      </section>
+      <aside class="side">
+        <nav class="tabs">
+          <button data-tab="inspect" data-testid="tab-inspect">Inspect</button>
+          <button data-tab="incidents" data-testid="tab-incidents">Trouble <span data-testid="incident-count"></span></button>
+          <button data-tab="board" data-testid="tab-board">Job board</button>
+          <button data-tab="reviews" data-testid="tab-reviews">Reviews</button>
+        </nav>
+        <div class="panel" data-testid="panel"></div>
+      </aside>
+    </main>
+    <script type="module" src="./src/ui/main.ts"></script>
+  </body>
+</html>

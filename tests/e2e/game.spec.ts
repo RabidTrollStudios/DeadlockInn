@@ -1,0 +1,91 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const id = (page: Page, testId: string) => page.getByTestId(testId);
+const api = <T>(page: Page, fn: string) => page.evaluate(`window.deadlockInn.${fn}`) as Promise<T>;
+
+test('opens on the first level with every level listed', async ({ page }) => {
+  await page.goto('/');
+  await expect(id(page, 'scenario').locator('option')).toHaveCount(6);
+  await expect(id(page, 'scenario')).toHaveValue('standoff');
+  await expect(id(page, 'clock')).toContainText('Day 1, 14:00');
+  await expect(id(page, 'panel')).toContainText('The Standoff');
+  expect(await api<number>(page, 'tick()')).toBe(0);
+});
+
+test('a moment opened by URL is the same moment every time', async ({ page }) => {
+  await page.goto('/?scenario=standoff&seed=1&tick=588');
+  const first = await api<string>(page, 'hash()');
+  await expect(id(page, 'incident-count')).toHaveText('(1)');
+  await page.goto('/?scenario=standoff&seed=1&tick=588');
+  expect(await api<string>(page, 'hash()')).toBe(first);
+  await id(page, 'tab-incidents').click();
+  await expect(id(page, 'incident')).toContainText('STANDOFF!');
+  await expect(id(page, 'incident')).toContainText('Bolt holds the cart and waits for the elevator');
+});
+
+test('the tree view shows where a stuck robot is stuck', async ({ page }) => {
+  await page.goto('/?scenario=standoff&seed=1&tick=588&select=r0');
+  await expect(id(page, 'inspect-name')).toContainText('Bolt');
+  const active = id(page, 'tree').locator('.active');
+  await expect(active).toHaveText('WaitFor elevator');
+  await expect(id(page, 'panel')).toContainText('Sudsy has it');
+});
+
+test('playing After You! pauses on the livelock with a banner', async ({ page }) => {
+  await page.goto('/?scenario=after-you&seed=1');
+  await id(page, 'speed-16').click();
+  await id(page, 'play').click();
+  await expect.poll(() => api<boolean>(page, 'playing()'), { timeout: 15_000 }).toBe(false);
+  await expect(id(page, 'banner')).toBeVisible();
+  await expect(id(page, 'banner')).toContainText('AFTER YOU!');
+  const incidents = await api<{ kind: string; tick: number }[]>(page, 'incidents()');
+  expect(incidents.map((i) => i.kind)).toEqual(['livelock']);
+  expect(await api<number>(page, 'tick()')).toBe(incidents[0].tick + 1);
+});
+
+test('Show me jumps to the moment of an incident', async ({ page }) => {
+  await page.goto('/?scenario=grand-opening&seed=1&tick=900');
+  await id(page, 'tab-incidents').click();
+  const incidents = await api<{ tick: number; robots: number[] }[]>(page, 'incidents()');
+  expect(incidents.length).toBeGreaterThan(0);
+  await id(page, 'jump-0').click();
+  expect(await api<number>(page, 'tick()')).toBe(incidents[0].tick + 1);
+  await expect(id(page, 'tree')).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`tick=${incidents[0].tick + 1}`));
+});
+
+test('clicking a robot on the canvas selects it', async ({ page }) => {
+  await page.goto('/?scenario=standoff&seed=1');
+  const canvas = id(page, 'hotel');
+  // Bolt starts on the lobby floor at cell 3. Canvas: 36 px cells, lobby floor line at y 876.
+  const box = (await canvas.boundingBox())!;
+  const k = box.width / 1080;
+  await id(page, 'scroller').evaluate((el) => (el.scrollTop = el.scrollHeight));
+  const after = (await canvas.boundingBox())!;
+  await page.mouse.click(after.x + (3 * 36 + 18) * k, after.y + (876 - 30) * k);
+  await expect(id(page, 'inspect-name')).toContainText('Bolt');
+  await expect(page).toHaveURL(/select=r0/);
+});
+
+test('step advances one tick and changing the seed restarts the level', async ({ page }) => {
+  await page.goto('/?scenario=towel-fight');
+  await id(page, 'step').click();
+  await id(page, 'step').click();
+  expect(await api<number>(page, 'tick()')).toBe(2);
+  await id(page, 'seed').fill('5');
+  await id(page, 'seed').press('Enter');
+  expect(await api<number>(page, 'tick()')).toBe(0);
+  await expect(page).toHaveURL(/seed=5/);
+});
+
+test('looks right: the Supply Closet standoff', async ({ page }) => {
+  await page.goto('/?scenario=philosophers&seed=3&tick=1054&select=r0');
+  await id(page, 'scroller').evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect(page).toHaveScreenshot('philosophers-standoff.png');
+});
+
+test('looks right: a busy hotel', async ({ page }) => {
+  await page.goto('/?scenario=grand-opening&seed=1&tick=400');
+  await id(page, 'scroller').evaluate((el) => (el.scrollTop = 0));
+  await expect(page).toHaveScreenshot('grand-opening.png');
+});
