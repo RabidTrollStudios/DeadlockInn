@@ -7,6 +7,8 @@ import { clockOf, CORRIDOR, FLOORS, LIFT_X, PLACES, SHAFT_X, CAR_TICKS } from '.
 import type { Mood, Robot, Room, ThingId, World } from '../sim/types';
 import { bubble, CANVAS_H, CANVAS_W, CELL, circle, cx, ease, FLOOR_H, floorLine, floorTop, INK, label, ROOF, roundRect, SLAB, STREET, type Before, type Scene } from './canvas';
 import { drawGuestBubbles, drawGuests, drawLobbyDecor, drawRoomStock, guestPos, moodColor } from './guestArt';
+import { antennaLean, drawClouds, drawLandingDoors, drawSkyGradient, drawTraffic, wheel } from './ambience';
+import { chatterFor } from './chatter';
 import { drawEventSign, drawGuestLift, drawPlants, drawReceptionist, drawRoomLights, drawTaxi, drawThoughts, drawWeatherGear, drawWindow } from './lobbyArt';
 
 export { CANVAS_H, CANVAS_W, floorLine, type Before, type Scene } from './canvas';
@@ -53,7 +55,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: Scene) {
   const w = s.world;
   const { hour } = clockOf(w.tick);
   const night = hour >= 21 || hour < 6;
-  drawSky(ctx, night);
+  drawSky(ctx, w.tick, s.now);
   for (let f = FLOORS - 1; f >= 1; f--) drawGuestFloor(ctx, w, f, night, s.now);
   drawLobby(ctx, w);
   drawShafts(ctx, s);
@@ -75,25 +77,20 @@ export function draw(ctx: CanvasRenderingContext2D, s: Scene) {
   // Speech bubbles; robots standing close together stack theirs so every line stays readable.
   const placed: { x: number; y: number }[] = [];
   for (const r of w.robots) {
-    if (!r.say) continue;
+    const muttered = r.say ? null : chatterFor(w, r);
+    if (!r.say && !muttered) continue;
     const at = robotPos(s, r);
     const lift = placed.filter((p) => p.y === at.y && Math.abs(p.x - at.x) < 90).length;
     placed.push(at);
-    bubble(ctx, { x: at.x, y: at.y - lift * 24 }, r.say.text, r.mood === 'angry' ? '#ffd6d6' : '#fff');
+    const fill = r.say ? (r.mood === 'angry' ? '#ffd6d6' : '#fff') : '#eef3fb';
+    bubble(ctx, { x: at.x, y: at.y - lift * 24 }, r.say?.text ?? muttered!, fill, 98, r.say ? 11 : 10);
   }
   drawGuestBubbles(ctx, s);
 }
 
-function drawSky(ctx: CanvasRenderingContext2D, night: boolean) {
-  const g = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-  g.addColorStop(0, night ? '#1d2148' : '#9fd3f2');
-  g.addColorStop(1, night ? '#3b3f73' : '#d9f0fb');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  if (night) {
-    ctx.fillStyle = '#fff8c9';
-    for (let i = 0; i < 40; i++) ctx.fillRect((i * 263) % CANVAS_W, (i * 47) % (ROOF - 20), 2, 2);
-  }
+function drawSky(ctx: CanvasRenderingContext2D, tick: number, now: number) {
+  drawSkyGradient(ctx, tick);
+  drawClouds(ctx, tick, now);
   // Roof and sign.
   ctx.fillStyle = '#7a4f7f';
   roundRect(ctx, 20, ROOF - 30, CANVAS_W - 40, 30, 8);
@@ -115,6 +112,7 @@ function drawSky(ctx: CanvasRenderingContext2D, night: boolean) {
   ctx.fillRect(0, CANVAS_H - STREET, CANVAS_W, STREET);
   ctx.fillStyle = '#b9bec6';
   ctx.fillRect(0, CANVAS_H - STREET, CANVAS_W, 8);
+  drawTraffic(ctx, now);
 }
 
 function drawGuestFloor(ctx: CanvasRenderingContext2D, w: World, f: number, night: boolean, now: number) {
@@ -319,6 +317,7 @@ function drawShafts(ctx: CanvasRenderingContext2D, s: Scene) {
   ctx.lineWidth = 3;
   ctx.stroke();
   label(ctx, held ? w.robots[w.things.elevator.holder!].name : 'free', cx(SHAFT_X), cy - 60, INK, 10);
+  drawLandingDoors(ctx, w, car);
   // Guest lift.
   ctx.fillStyle = '#d4b483';
   ctx.fillRect(LIFT_X * CELL - 2, shaftTop, CELL + 2, shaftH);
@@ -417,9 +416,9 @@ function drawRobot(ctx: CanvasRenderingContext2D, s: Scene, r: Robot) {
   ctx.beginPath();
   ctx.ellipse(x, y - 1, 15, 4, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = INK;
-  circle(ctx, bx - 8, by - 4, 4);
-  circle(ctx, bx + 8, by - 4, 4);
+  const roll = x / 5;
+  wheel(ctx, bx - 8, by - 4, 4, roll);
+  wheel(ctx, bx + 8, by - 4, 4, roll);
   ctx.fillStyle = color;
   roundRect(ctx, bx - 14, by - 30, 28, 24, 8);
   ctx.fill();
@@ -436,14 +435,15 @@ function drawRobot(ctx: CanvasRenderingContext2D, s: Scene, r: Robot) {
   ctx.fill();
   face(ctx, bx, by - 42, r.mood, r.dir);
   // Antenna light: blinks while it waits.
+  const lean = antennaLean(r.id, r.moveTo !== null || r.riding, r.mood === 'angry', s.now);
   ctx.strokeStyle = INK;
   ctx.beginPath();
   ctx.moveTo(bx, by - 54);
-  ctx.lineTo(bx, by - 62);
+  ctx.quadraticCurveTo(bx + lean / 2, by - 58, bx + lean, by - 62);
   ctx.stroke();
   const blink = r.waitingOn && Math.floor(s.now / 300) % 2 === 0;
   ctx.fillStyle = r.mood === 'angry' ? '#ff4d4d' : blink ? '#ffd23f' : '#7cf07c';
-  circle(ctx, bx, by - 64, 4);
+  circle(ctx, bx + lean, by - 64, 4);
   // Role hat bits.
   if (r.role === 'bellhop') {
     ctx.fillStyle = '#c0392b';

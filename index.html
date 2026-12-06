@@ -28,12 +28,16 @@
           </span>
           <button data-testid="restart">Restart</button>
           <label class="check"><input type="checkbox" data-testid="auto-pause" checked /> Pause on trouble</label>
+          <button data-testid="help-open" title="Keyboard shortcuts (?)">?</button>
           <span class="hash" data-testid="hash" title="Fingerprint of this moment. Same seed, same tick, same fingerprint."></span>
         </div>
         <div class="canvas-wrap" data-testid="scroller">
           <canvas data-testid="hotel"></canvas>
         </div>
+        <div class="timeline" data-testid="timeline-bar"></div>
         <div class="banner" data-testid="banner" hidden></div>
+        <div class="overlay" data-testid="intro-layer" hidden></div>
+        <div class="overlay help" data-testid="help" hidden></div>
       </section>
       <aside class="side">
         <nav class="tabs">

@@ -62,6 +62,7 @@ test('Show me jumps to the moment of an incident', async ({ page }) => {
 
 test('clicking a robot on the canvas selects it', async ({ page }) => {
   await page.goto('/?scenario=standoff&seed=1');
+  await id(page, 'intro-close').click();
   const canvas = id(page, 'hotel');
   // Bolt starts on the lobby floor at cell 3. Canvas: 36 px cells, lobby floor line at y 876.
   const box = (await canvas.boundingBox())!;
@@ -133,4 +134,40 @@ test('looks right: guests at home', async ({ page }) => {
   await page.goto('/?scenario=towel-fight&seed=1&tick=500&tab=guests');
   await scrollHotel(page, 200);
   await expect(page).toHaveScreenshot('guests-at-home.png');
+});
+
+test('a level opens with its intro card, and Play closes it', async ({ page }) => {
+  await page.goto('/?scenario=after-you&seed=1');
+  await expect(id(page, 'intro')).toContainText('Livelock');
+  await id(page, 'play').click();
+  await expect(id(page, 'intro-layer')).toBeHidden();
+  await page.goto('/?scenario=after-you&seed=1&tick=50');
+  await expect(id(page, 'intro-layer')).toBeHidden();
+});
+
+test('keyboard: ? shows the shortcuts, space plays, N jumps to the next trouble', async ({ page }) => {
+  await page.goto('/?scenario=standoff&seed=1');
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'intro-layer')).toBeHidden();
+  await page.keyboard.press('?');
+  await expect(id(page, 'help')).toContainText('Keyboard shortcuts');
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'help')).toBeHidden();
+  await page.keyboard.press('n');
+  const first = (await api<{ tick: number }[]>(page, 'incidents()'))[0];
+  expect(await api<number>(page, 'tick()')).toBe(first.tick + 1);
+  await page.keyboard.press(']');
+  await expect(id(page, 'inspect-name')).toBeVisible();
+  await page.keyboard.press(' ');
+  expect(await api<boolean>(page, 'playing()')).toBe(true);
+});
+
+test('the timeline replays to any tick and marks every incident', async ({ page }) => {
+  await page.goto('/?scenario=grand-opening&seed=1&tick=900');
+  const marks = id(page, 'timeline-marks').locator('.mark');
+  expect(await marks.count()).toBe((await api<unknown[]>(page, 'incidents()')).length);
+  await id(page, 'timeline').fill('300');
+  await id(page, 'timeline').dispatchEvent('change');
+  expect(await api<number>(page, 'tick()')).toBe(300);
+  await expect(id(page, 'timeline-readout')).toContainText('tick 300');
 });

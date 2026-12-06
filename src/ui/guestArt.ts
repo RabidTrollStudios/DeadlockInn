@@ -72,10 +72,15 @@ export function drawGuests(ctx: CanvasRenderingContext2D, s: Scene) {
 }
 
 export function drawGuestBubbles(ctx: CanvasRenderingContext2D, s: Scene) {
+  // Guests standing close together (a queue, a family) stack their bubbles so each stays readable.
+  const placed: { x: number; y: number }[] = [];
   for (const g of s.world.guests) {
     if (g.state === 'gone' || !g.say) continue;
     const at = guestPos(s, g);
-    bubble(ctx, at, g.say.text, moodWord(g.mood) === 'furious' ? '#ffd6d6' : '#fff6d6', g.kid ? 58 : 72, 10);
+    const above = placed.filter((p) => Math.abs(p.y - at.y) < 4 && Math.abs(p.x - at.x) < 110).length;
+    placed.push(at);
+    const rise = (g.kid ? 58 : 72) + above * 20;
+    bubble(ctx, at, g.say.text, moodWord(g.mood) === 'furious' ? '#ffd6d6' : '#fff6d6', rise, 10);
   }
 }
 

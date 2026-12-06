@@ -6,8 +6,12 @@ import type { World } from '../sim/types';
 import { createWorld, hashWorld, runTo, step, summary } from '../sim/world';
 import { drawPortrait } from './guestArt';
 import { doingText, guestPanel, guestsPanel, reviewsPanel, roomPanel, setReviewFilter } from './guestPanels';
+import { introHtml, INTROS } from './intro';
+import { helpHtml, installKeys } from './keys';
+import { makeTimeline } from './timeline';
 import { BANNER, boardPanel, clockText, incidentsPanel, robotPanel, scenarioPanel, type Tab } from './panels';
 import { CANVAS_H, CANVAS_W, draw, floorLine, pick, snapshot, type Before, type Scene } from './render';
+import { FLOOR_H as FLOOR_STEP } from './canvas';
 
 /** URL prefixes for what can be selected: r3 is robot 3, g12 guest 12, m7 room index 7. */
 const PREFIX = { robot: 'r', guest: 'g', room: 'm' } as const;
@@ -64,6 +68,7 @@ function updateUrl() {
 }
 
 function setPlaying(on: boolean) {
+  if (on) hideIntro();
   playing = on && world.tick < world.scenario.ticks;
   $('play').textContent = playing ? 'Pause' : 'Play';
   if (!playing) updateUrl();
@@ -151,6 +156,7 @@ function frame(now: number) {
     panelTick = world.tick;
     renderPanel();
     renderStatus();
+    timeline.update(world);
   }
   requestAnimationFrame(frame);
 }
@@ -168,6 +174,7 @@ select.addEventListener('change', () => {
   selected = null;
   load(select.value, undefined);
   setPlaying(false);
+  showIntro();
 });
 $<HTMLInputElement>('seed').addEventListener('change', (e) => {
   const v = Math.max(1, Math.floor(Number((e.target as HTMLInputElement).value) || 1));
@@ -258,6 +265,101 @@ $('panel').addEventListener('click', (e) => {
   }
 });
 
+// The timeline: drag to replay the shift to any tick.
+const timeline = makeTimeline($('timeline-bar'), (tick) => {
+  load(scenarioId, world.seed, tick);
+  setPlaying(false);
+});
+
+/**
+ * Moves to the next or previous incident. The next one may not have happened yet, so look ahead
+ * in a copy of the run; the shift plays out the same way every time.
+ */
+function jumpToIncident(by: number) {
+  const ahead = createWorld(scenarioId, world.seed);
+  runTo(ahead, by > 0 ? ahead.scenario.ticks : world.tick);
+  const ticks = ahead.incidents.map((i) => i.tick + 1);
+  const target = by > 0 ? ticks.find((t) => t > world.tick) : ticks.filter((t) => t < world.tick).pop();
+  if (target === undefined) return;
+  load(scenarioId, world.seed, target);
+  setPlaying(false);
+}
+
+// Level intro cards, shown when a level opens at the start of its shift.
+function showIntro() {
+  if (!INTROS[scenarioId] || world.tick > 0) return;
+  const layer = $('intro-layer');
+  layer.innerHTML = introHtml(scenarioId);
+  layer.hidden = false;
+}
+
+function hideIntro() {
+  $('intro-layer').hidden = true;
+}
+
+$('intro-layer').addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).dataset.testid === 'intro-close' || e.target === e.currentTarget) hideIntro();
+});
+
+// Keyboard shortcuts and their help card.
+const help = $('help');
+help.innerHTML = helpHtml();
+const toggleHelp = () => {
+  help.hidden = !help.hidden;
+  if (!help.hidden) hideIntro();
+};
+$('help-open').addEventListener('click', toggleHelp);
+help.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).dataset.testid === 'help-close' || e.target === e.currentTarget) help.hidden = true;
+});
+
+function selectTab(name: string) {
+  tab = name as Tab;
+  renderPanel();
+}
+
+installKeys(
+  {
+    playPause: () => {
+      hideBanner();
+      setPlaying(!playing);
+    },
+    step: () => $('step').click(),
+    speed: (n) => {
+      speed = n === 1 ? 1 : n === 4 ? 4 : 16;
+      renderStatus();
+    },
+    restart: () => $('restart').click(),
+    cycleRobot: (by) => {
+      const count = world.robots.length;
+      const current = selected?.kind === 'robot' ? selected.id : by > 0 ? -1 : 0;
+      selected = { kind: 'robot', id: (current + by + count) % count };
+      tab = 'inspect';
+      scrollToFloor(world.robots[selected.id].floor);
+      renderPanel();
+      updateUrl();
+    },
+    tab: selectTab,
+    scrollFloors: (by) => {
+      const scroller = $('scroller');
+      const k = canvas.getBoundingClientRect().width / canvas.width;
+      scroller.scrollTop -= by * FLOOR_STEP * k;
+    },
+    lobby: () => scrollToFloor(0),
+    incident: (by) => jumpToIncident(by),
+    escape: () => {
+      if (!help.hidden) help.hidden = true;
+      else if (!$('intro-layer').hidden) hideIntro();
+      else {
+        selected = null;
+        renderPanel();
+        updateUrl();
+      }
+    },
+  },
+  toggleHelp,
+);
+
 /** Hooks for tests and for poking at the game from the console. */
 declare global {
   interface Window {
@@ -279,5 +381,6 @@ window.deadlockInn = {
 };
 
 load(scenarioId, params.has('seed') ? Number(params.get('seed')) : undefined, Number(params.get('tick') ?? 0));
+showIntro();
 requestAnimationFrame(() => scrollToFloor(selected?.kind === 'robot' ? world.robots[selected.id].floor : 0));
 requestAnimationFrame(frame);
