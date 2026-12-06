@@ -3,6 +3,12 @@ import { expect, test, type Page } from '@playwright/test';
 const id = (page: Page, testId: string) => page.getByTestId(testId);
 const api = <T>(page: Page, fn: string) => page.evaluate(`window.deadlockInn.${fn}`) as Promise<T>;
 
+/** Scrolls the hotel after the page's own first scroll (done a frame after load), so the two never race. */
+async function scrollHotel(page: Page, to: 'top' | 'bottom' | number) {
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await id(page, 'scroller').evaluate((el, t) => (el.scrollTop = t === 'top' ? 0 : t === 'bottom' ? el.scrollHeight : t), to);
+}
+
 test('opens on the first level with every level listed', async ({ page }) => {
   await page.goto('/');
   await expect(id(page, 'scenario').locator('option')).toHaveCount(6);
@@ -60,7 +66,7 @@ test('clicking a robot on the canvas selects it', async ({ page }) => {
   // Bolt starts on the lobby floor at cell 3. Canvas: 36 px cells, lobby floor line at y 876.
   const box = (await canvas.boundingBox())!;
   const k = box.width / 1080;
-  await id(page, 'scroller').evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await scrollHotel(page, 'bottom');
   const after = (await canvas.boundingBox())!;
   await page.mouse.click(after.x + (3 * 36 + 18) * k, after.y + (876 - 30) * k);
   await expect(id(page, 'inspect-name')).toContainText('Bolt');
@@ -80,13 +86,13 @@ test('step advances one tick and changing the seed restarts the level', async ({
 
 test('looks right: the Supply Closet standoff', async ({ page }) => {
   await page.goto('/?scenario=philosophers&seed=6&tick=619&select=r0');
-  await id(page, 'scroller').evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await scrollHotel(page, 'bottom');
   await expect(page).toHaveScreenshot('philosophers-standoff.png');
 });
 
 test('looks right: a busy hotel', async ({ page }) => {
   await page.goto('/?scenario=grand-opening&seed=1&tick=400');
-  await id(page, 'scroller').evaluate((el) => (el.scrollTop = 0));
+  await scrollHotel(page, 'top');
   await expect(page).toHaveScreenshot('grand-opening.png');
 });
 
@@ -125,6 +131,6 @@ test('reviews can be filtered', async ({ page }) => {
 
 test('looks right: guests at home', async ({ page }) => {
   await page.goto('/?scenario=towel-fight&seed=1&tick=500&tab=guests');
-  await id(page, 'scroller').evaluate((el) => (el.scrollTop = 200));
+  await scrollHotel(page, 200);
   await expect(page).toHaveScreenshot('guests-at-home.png');
 });
