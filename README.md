@@ -95,6 +95,25 @@ what they are thinking of doing next; click an empty part of a room to inspect t
 | VIP Lane | Starvation: priority without limits |
 | Grand Opening | The whole crew at once |
 
+## Controls
+
+Each level opens with a card saying who is on shift and what to watch for. Play, step, change
+speed, or drag the **timeline** under the hotel to replay the shift to any moment; each coloured
+mark on it is an incident, and clicking one jumps there.
+
+| Key | Does |
+|---|---|
+| Space | Play or pause |
+| → or . | Step one tick |
+| 1, 2, 3 | Speed 1x, 4x, 16x |
+| N, P | Jump to the next or previous trouble |
+| ] , [ | Next or previous robot |
+| ↑, ↓, Home | Look a floor up or down, or back to the lobby |
+| I, G, T, B, V | Inspect, Guests, Trouble, Job board, Reviews |
+| R | Restart the level |
+| Esc | Close a card, or stop inspecting |
+| ? | Show all the shortcuts |
+
 ## How a tick works
 
 One tick is one game minute.
@@ -179,7 +198,8 @@ They watch and report; they never fix anything.
   `detect.ts`, `hotel.ts` (layout and jobs), `trees.ts`, `scenarios.ts`; guests in `guests.ts`
   (parties, the desk, requests), `life.ts` (needs, activities, mood), `species.ts`, `quirks.ts`,
   `social.ts`, `trips.ts` (purposes, weather), `events.ts`, `bookings.ts`, `reviews.ts`, `news.ts`.
-- `src/ui/`: canvas drawing (`render.ts`, `guestArt.ts`, `lobbyArt.ts`, `canvas.ts`), panels
+- `src/ui/`: canvas drawing (`render.ts`, `guestArt.ts`, `lobbyArt.ts`, `ambience.ts`, `chatter.ts`,
+  `canvas.ts`), cards and controls (`intro.ts`, `keys.ts`, `timeline.ts`), panels
   (`panels.ts`, `guestPanels.ts`) and the page (`main.ts`).
 - `tests/unit/`, `tests/e2e/`, `scripts/shift.ts`.
 
